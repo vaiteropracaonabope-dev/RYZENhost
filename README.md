@@ -1,3 +1,3 @@
 # SkyArena
 
-Servidor privado do jogo SkyArena, V5. Hospedagem Node.js e PostgreSQL externo. Nenhuma credencial neste repositório.
+Servidor privado SkyArena V5. Render Node.js + Neon PostgreSQL. O build verifica e descompacta os assets versionados. Nenhuma credencial neste repositório.

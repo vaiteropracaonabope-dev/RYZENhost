@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: skyarena
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: sh unpack-assets.sh && npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: MAX_PLAYERS
+        value: 24
+      - key: BOTS
+        value: 3

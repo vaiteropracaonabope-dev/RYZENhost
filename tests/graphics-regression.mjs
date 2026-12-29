@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const src=fs.readFileSync(new URL('../graphics.js',import.meta.url),'utf8');
+const start=src.indexOf('export const PRESETS'),end=src.indexOf('function save(');
+const {PRESETS,normalizePrefs,lodLevel,adaptiveStep}=await import('data:text/javascript;base64,'+Buffer.from(src.slice(start,end)).toString('base64'));
+test('presets contain requested distances and shadows',()=>{assert.deepEqual(Object.values(PRESETS).map(p=>p.sprite),[200,600,1500,3000]);assert.deepEqual(Object.values(PRESETS).map(p=>p.shadow),[0,512,2048,4096]);assert.equal(PRESETS.low.far,2500);assert.equal(PRESETS.max.far,15000)});
+test('unsafe preferences normalize to defaults',()=>{assert.deepEqual(normalizePrefs({preset:'constructor',ratio:-1,auto:false}),{preset:'medium',ratio:1,auto:false});assert.equal(normalizePrefs(null).preset,'medium')});
+test('LOD transitions on all four presets',()=>{for(const p of Object.values(PRESETS)){assert.equal(lodLevel(0,p),0);assert.equal(lodLevel(p.medium,p),1);assert.equal(lodLevel(p.sprite,p),2)}});
+test('adaptive degradation ordered and bounded',()=>{let state={ratio:1.25,bloom:true,shadow:true,water:true};assert.equal(adaptiveStep(state,35),state);for(const ratio of [1,.75,.5]){state=adaptiveStep(state,34);assert.equal(state.ratio,ratio)};state=adaptiveStep(state,34);assert.equal(state.bloom,false);state=adaptiveStep(state,34);assert.equal(state.shadow,false);state=adaptiveStep(state,34);assert.equal(state.water,false);assert.equal(adaptiveStep(state,34),state)});

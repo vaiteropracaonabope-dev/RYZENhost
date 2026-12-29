@@ -2,6 +2,7 @@ node_modules/
 .env
 .env.*
 !.env.example
-npm-debug.log*
-*.log
-.DS_Store
+
+.traffic-quota.json
+
+# Runtime asset archive is extracted during Render build.
