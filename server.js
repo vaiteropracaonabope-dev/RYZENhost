@@ -134,10 +134,13 @@ const db = process.env.DATABASE_URL
 db?.on('error', () => console.error('Conexão PostgreSQL interrompida.'));
 async function setup() {
   if (process.env.NODE_ENV === 'production' && !db) throw new Error('DATABASE_URL required in production');
-  if (db)
-    await db.query(
-      'CREATE TABLE IF NOT EXISTS skyarena_pilotos (id UUID PRIMARY KEY, perfil JSONB NOT NULL, atualizado TIMESTAMPTZ NOT NULL DEFAULT now())',
-    );
+  if (db) {
+    if (process.env.NODE_ENV === 'production') {
+      await db.query('SELECT id FROM public.skyarena_pilotos LIMIT 0');
+    } else {
+      await db.query('CREATE TABLE IF NOT EXISTS public.skyarena_pilotos (id UUID PRIMARY KEY, perfil JSONB NOT NULL, atualizado TIMESTAMPTZ NOT NULL DEFAULT now())');
+    }
+  }
   server.listen(PORT, () =>
     console.log('SkyArena Online em http://localhost:' + PORT, db ? '(PostgreSQL)' : '(memória)'),
   );
