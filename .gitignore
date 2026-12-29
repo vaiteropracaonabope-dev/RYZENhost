@@ -1,8 +1,0 @@
-node_modules/
-.env
-.env.*
-!.env.example
-
-.traffic-quota.json
-
-# Runtime asset archive is extracted during Render build.

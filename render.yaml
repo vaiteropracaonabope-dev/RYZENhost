@@ -12,9 +12,3 @@ services:
         value: 22
       - key: NODE_ENV
         value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: MAX_PLAYERS
-        value: 24
-      - key: BOTS
-        value: 3

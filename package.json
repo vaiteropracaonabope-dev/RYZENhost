@@ -1,18 +1,1 @@
-{
-  "name": "skyarena",
-  "version": "1.0.0",
-  "description": "",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "dependencies": {
-    "dotenv": "^18.0.10",
-    "pg": "^8.23.1",
-    "ws": "^8.23.4"
-  }
-}
+{"type":"module","private":true,"name":"onze","version":"0.2.0","scripts":{"test":"node teste-colisao.mjs && node teste.mjs && node teste-online.mjs && node teste-voz.mjs","build":"node build.cjs","start":"node server.js"},"dependencies":{"three":"0.180.0","ws":"^8.23.4"},"devDependencies":{"esbuild":"0.25.12"}}
