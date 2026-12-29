@@ -25,7 +25,7 @@ export class Match{
   }
   this.ball={x:0,z:0,y:.11,vx:0,vz:0,vy:0,spin:0}
   this.user=this.players[9];this.rival=this.players[20];this.owner=this.players[9+11*team];this.last=this.owner
-  this.passCount=0;this.receiver=null;this.mode='kickoff';this.queue=null;this.timer=0;this.safe=0;this.shot=false;this.trail=[];this.replay=null;this.aiTime=0;this.lock=this.lockB=0
+  this.passCount=0;this.receiver=null;this.commands=[null,null];this.mode='kickoff';this.queue=null;this.timer=0;this.safe=0;this.shot=false;this.trail=[];this.replay=null;this.aiTime=0;this.lock=this.lockB=0
  }
  nearest(team,b=this.ball,skip=null,goalie=false){
   let d=1e6,result
@@ -57,22 +57,53 @@ export class Match{
   p.wind=0;if(!p.team)this.user=p
   else this.rival=p
  }
- action(key,input,side=0){
-  if(side&&!this.duel)return
-  if(this.mode==='goal'){if(!this.duel&&this.timer>.62)this.start(1-this.scoring);return}
-  if(this.mode==='final')return
-  if(this.mode==='kickoff'&&this.owner.team!==side)return
+ // A tap shortly before the intended player receives the ball is queued once.
+ // This runs identically offline and on the authoritative multiplayer server.
+ action(key,input={x:0,z:0},side=0,buffer=true){
+  if(side&&!this.duel)return 'unavailable'
+  if(this.mode==='goal'){if(!this.duel&&this.timer>.62)this.start(1-this.scoring);return 'waiting'}
+  if(this.mode==='final'||this.mode==='medical')return 'waiting'
+  if(this.mode==='kickoff'&&this.owner.team!==side)return 'waiting'
   if(this.mode==='kickoff'){this.mode='play';this.signal('whistle')}
-  if(this.mode!=='play')return
+  if(this.mode!=='play')return 'waiting'
   let p=side?this.rival:this.user
-  if(this.owner===p)this.prepare(p,key,input)
-  else if(key==='pass'){
-   if(side){this.rival=this.nearest(1,this.ball,p);this.lockB=1.3}
-   else{this.user=this.nearest(0,this.ball,p);this.lock=1.3}
+  if(key==='switch'||(key==='pass'&&this.owner?.team!==side&&this.receiver?.team!==side)){
+   const q=this.nearest(side,this.ball,p)
+   if(q){if(side){this.rival=q;this.lockB=.85}else{this.user=q;this.lock=.85}}
+   return 'switch'
+  }
+  if(this.owner?.team===side){
+   p=this.owner
+   if(side)this.rival=p;else this.user=p
+   if(!this.queue&&p.fall<=0&&p.kick<.13){this.prepare(p,key,input);return 'executed'}
+  }else if(this.receiver?.team===side&&!this.owner&&this.receiver===p&&dist(p,this.ball)<11){
+   // First-touch passing/shooting survives a short approach to the ball.
   }else if(p.fall<=0&&p.block<=0){
-   if(key==='cross'||(this.ball.y>1&&dist(this.ball,p)<3)){p.jump=.79;p.block=.84}
+   if(key==='pass')return 'waiting'
+   if(key==='cross'||(this.ball.y>1&&dist(this.ball,p)<3)){p.jump=.76;p.block=.68}
    else if(!this.owner&&dist(p,this.ball)<1.7&&this.ball.y<.7)this.kick(p,'shoot',input)
-   else{p.reach=.35;p.block=.75;p.vx+=sin(p.yaw)*2;p.vz+=cos(p.yaw)*2}
+   else {
+    const dx=this.ball.x-p.x,dz=this.ball.z-p.z,d=hypot(dx,dz)
+    if(d<2.35){p.yaw=atan2(dx,dz);p.reach=.35;p.block=.44;p.vx+=sin(p.yaw)*2.4;p.vz+=cos(p.yaw)*2.4}
+    else return 'far'
+   }
+   return 'executed'
+  }
+  if(buffer){
+   this.commands[side]={key,input:{...input},expires:this.elapsed+.45,player:p.id}
+   return 'buffered'
+  }
+  return 'busy'
+ }
+ flushCommands(){
+  for(let side=0;side<2;side++){
+   const c=this.commands[side];if(!c)continue
+   if(c.expires<this.elapsed||this.mode!=='play'){this.commands[side]=null;continue}
+   const selected=side?this.rival:this.user
+   if(this.owner?.team===side||selected.id===c.player){
+    const result=this.action(c.key,c.input,side,false)
+    if(result!=='busy')this.commands[side]=null
+   }else this.commands[side]=null
   }
  }
  passTarget(p,input){
@@ -91,7 +122,7 @@ export class Match{
   if(this.queue)return
   const target=type==='shoot'?null:this.passTarget(p,input)
   const aim=atan2((target?.x??(52.6*p.sign))-p.x,(target?.z??0)-p.z)
-  const wind=(type==='pass'?.105:type==='cross'?.18:.205)+min(.14,abs(angle(aim-p.yaw))*.05)+p.receive*.61
+  const wind=(type==='pass'?.068:type==='cross'?.12:.125)+min(.085,abs(angle(aim-p.yaw))*.029)+p.receive*.33
   this.queue={p,type,input:{...input},target,wind,aim}
   p.wind=p.windMax=wind
  }
@@ -120,30 +151,30 @@ export class Match{
   let vx=x*k/d,vz=z*k/d
   if(!this.arcade){
    const turn=abs(angle(atan2(vx,vz)-p.yaw))
-   const traction=1-.42*clamp((turn-.35)/2.2)
-   const control=clamp(1-p.receive*2.15-p.wind*1.45,.28,1)
+   const traction=1-.25*clamp((turn-.35)/2.2)
+   const control=clamp(1-p.receive*1.3-p.wind*.9,.52,1)
    vx*=traction*control;vz*=traction*control
   }
   if(p.fall>0||p.dive>0){vx=0;vz=0}
-  const dv=hypot(vx-p.vx,vz-p.vz),f=min(1,(this.arcade?40:p.vx*vx+p.vz*vz<=0?15.1:11.9)*dt/(dv||1))
+  const dv=hypot(vx-p.vx,vz-p.vz),f=min(1,(this.arcade?40:hypot(vx,vz)<.15?27:20)*dt/(dv||1))
   p.vx+=(vx-p.vx)*f;p.vz+=(vz-p.vz)*f
   const actual=hypot(p.vx,p.vz)
   let a=atan2(p.vx,p.vz)
   if(face||actual<.24)a=atan2(this.ball.x-p.x,this.ball.z-p.z)
   if(this.queue?.p===p)a=this.queue.aim
-  const rotation=this.arcade?10.5:7.9-.44*min(8,actual)
+  const rotation=this.arcade?12.0:11.8-.32*min(8,actual)
   let rot=clamp(angle(a-p.yaw),-dt*rotation,dt*rotation)
   if(p===this.owner&&actual<.24&&!this.queue)rot=0
-  if(p.kick>.23||p.fall>0||p.dive>0||p.jump>.5)rot=0
+  if(p.kick>.26||p.fall>0||p.dive>0||p.jump>.65)rot=0
   p.yaw=angle(p.yaw+rot);p.turn+=(rot/(dt*7)-p.turn)*dt*9
   p.x=clamp(p.x+dt*p.vx,-52,52);p.z=clamp(p.z+dt*p.vz,-33.65,33.65)
-  p.phase=(p.phase+dt*actual/(1.36+.263*actual))%1
+  p.phase=(p.phase+dt*actual/(1.18+.20*actual))%1
   p.stamina=clamp(p.stamina+dt*(sprint?-.032:.017),.05,1)
  }
  medical(p,kind){
   if(!p)return
   this.afterGoal=this.mode==='goal';this.replay=null;this.trail=[];this.signal('@med');this.mode='medical';this.queue=null;this.patient=p;this.kind=kind;this.timer=0;this.saved=p.team
-  this.owner=this.receiver=null;this.shot=false;this.signal('whistle')
+  this.commands=[null,null];this.owner=this.receiver=null;this.shot=false;this.signal('whistle')
   this.ball.vx=this.ball.vz=this.ball.vy=0;this.ball.y=.11
   for(const m of this.players){
    if(m===p)continue
@@ -225,7 +256,7 @@ export class Match{
   const dangerous=this.owner&&this.owner.i&&this.owner.x*this.owner.sign>34&&abs(this.owner.z)<18
   if(dangerous&&!this.danger)this.signal('@attack')
   this.danger=!!dangerous
-  this.elapsed+=dt;this.clock+=dt*20;this.safety-=dt;this.safe-=dt;this.lock-=dt;this.lockB-=dt;this.aiTime+=dt
+  this.elapsed+=dt;this.flushCommands();this.clock+=dt*20;this.safety-=dt;this.safe-=dt;this.lock-=dt;this.lockB-=dt;this.aiTime+=dt
   if(this.clock>=5400){this.mode='final';this.signal('whistle');this.signal('@end'+(this.score[0]===this.score[1]?2:+(this.score[1]>this.score[0])));return}
   if(this.queue){
    const {p,type,input,target}=this.queue
@@ -247,7 +278,7 @@ export class Match{
     if(assist&&p===this.receiver&&b.y>1.28&&b.y<2.53&&d<1.95&&!p.block&&b.vy<0){
      p.jump=.73;p.block=.8
     }
-    this.move(p,assist?target.x-p.x:cmd.x*4,assist?target.z-p.z:cmd.z*4,assist?sp:sp*(cmd.fast?1.19:this.arcade?.83:.649),dt)
+    this.move(p,assist?target.x-p.x:cmd.x*4,assist?target.z-p.z:cmd.z*4,assist?sp:sp*(cmd.fast?1.24:this.arcade?.94:.83),dt)
    }else if(!p.i){
     const goalieX=-s*(50-clamp(1+dx*s*.08,0,4)),goalieZ=clamp(b.z*.33,-3,3)
     let time=(p.x-b.x)/(b.vx||.001),aim=b.z+b.vz*time
@@ -297,7 +328,7 @@ export class Match{
    if(this.arcade){b.x=aimX;b.z=aimZ}
    else{
     // Integração criticamente amortecida do toque no pé, preservando a inércia.
-    const w=o.receive>0?11:18
+    const w=o.receive>0?15:23
     b.vx+=((aimX-b.x)*w*w+2*w*(o.vx-b.vx))*dt
     b.vz+=((aimZ-b.z)*w*w+2*w*(o.vz-b.vz))*dt
     b.x+=b.vx*dt;b.z+=b.vz*dt

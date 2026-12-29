@@ -38,10 +38,10 @@ export function apply(g,b,first=false){
   p.cap=!!read()
  }
 }
-export function smooth(g,dt){
- const a=1-Math.exp(-dt*33)
+export function smooth(g,dt,localId=-1){
  for(const p of [...g.players,g.ball]){
   if(!p.dest)continue
+  const a=1-Math.exp(-dt*(p.id===localId?53:33))
   for(const k in p.dest){
    let d=p.dest[k]-p[k]
    if(k==='yaw')d=Math.atan2(Math.sin(d),Math.cos(d))

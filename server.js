@@ -1,3 +1,4 @@
+import {ACTIONS,normalizeInput} from './controles.js'
 import http from 'node:http'
 import {readFileSync} from 'node:fs'
 import {randomBytes,randomInt} from 'node:crypto'
@@ -39,7 +40,7 @@ function seatIn(r,ws,seat){
   seat={team:r.seats.length,token:randomBytes(18).toString('hex'),again:false}
   r.seats.push(seat)
  }
- ws.room=r;ws.seat=seat;seat.ws=ws;seat.input=idle();seat.last=0;seat.action=0
+ ws.room=r;ws.seat=seat;seat.ws=ws;seat.input=idle();seat.last=0;seat.action=0;seat.actionSeq=0;seat.pendingAction=null
  send(ws,{type:'seat',code:r.id,side:seat.team,token:seat.token,quick:r.quick})
  if(active(r)){
   r.end=0
@@ -101,10 +102,20 @@ wsServer.on('connection',ws=>{
    }else both(r,{type:'vote',side:s.team})
   }
   if(m.type!=='input'||!Number.isFinite(m.x)||!Number.isFinite(m.z))return
-  const norm=Math.max(1,Math.hypot(m.x,m.z))
-  s.input={x:m.x/norm,z:m.z/norm,fast:m.fast===true};s.last=now
-  if(['pass','shoot','cross'].includes(m.key)&&now-s.action>115){
-   s.action=now;r.game.action(m.key,s.input,s.team)
+  s.input=normalizeInput(m.x,m.z,m.fast===true);s.last=now
+  if(ACTIONS.has(m.key)){
+   const id=Number.isSafeInteger(m.aid)&&m.aid>0?m.aid:0
+   if(id&&id<=s.actionSeq){send(ws,{type:'action_ack',aid:id,status:'duplicate'});return}
+   if(id)s.actionSeq=id
+   if(now-s.action<55){
+    // Preserve the newest legitimate tap, but keep only one pending action.
+    s.pendingAction={key:m.key,input:s.input,id,expires:now+200}
+    if(id)send(ws,{type:'action_ack',aid:id,status:'buffered'})
+   }else{
+    s.action=now
+    const status=r.game.action(m.key,s.input,s.team)
+    if(id)send(ws,{type:'action_ack',aid:id,status})
+   }
   }
  })
  ws.on('close',()=>{
@@ -112,7 +123,7 @@ wsServer.on('connection',ws=>{
   const r=ws.room
   if(!r)return
   ws.seat.ws=null;r.end=Date.now()+25000
-  for(const a of r.seats)a.input=idle()
+  for(const a of r.seats){a.input=idle();a.pendingAction=null}
   both(r,{type:'hold'})
  })
 })
@@ -126,7 +137,13 @@ setInterval(()=>{
    if(r.end&&wall>r.end){closeRoom(r,'Tempo de espera encerrado.');continue}
    if(!active(r)||r.game.mode==='final')continue
    const [a,b]=r.seats
-   for(const s of r.seats)if(wall-s.last>450)s.input=idle()
+   for(const s of r.seats){
+    if(wall-s.last>320)s.input=idle()
+    if(s.pendingAction&&wall-s.action>=55){
+     const c=s.pendingAction;s.pendingAction=null
+     if(c.expires>=wall){s.action=wall;const status=r.game.action(c.key,c.input,s.team);if(c.id)send(s.ws,{type:'action_ack',aid:c.id,status})}
+    }
+   }
    r.game.step(1/90,a.input,b.input)
    if(step%3===0||r.game.mode==='final')frame(r)
    if(r.game.mode==='final')r.end=wall+120000

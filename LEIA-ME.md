@@ -87,3 +87,6 @@ Modelo e ficha técnica em https://huggingface.co/rhasspy/piper-voices/tree/main
 
 ## Atualização 0.2.0
 Separação iterativa por massa e impulso dos 22 atletas, inclusive coincidência de centros; colisão de bola contra postes/travessão usando varredura e raio real, desvio de chutes por corpos, prevenção de sobreposição no cliente e durante comemorações. Narração com prioridades, intervalos por evento, encadeamento de chamadas, compressor e redução automática do ruído de torcida. Consulte licencas/clubes-e-voz.md para licenciamento.
+
+## Atualização 0.3.0
+Joystick circular com zona morta, movimento diagonal limitado, corrida simultânea ao joystick, liberação no cancelamento de toque, botão de troca independente (Q no PC) e mensagens de retorno do servidor. Cada ação online tem sequência e confirmação, com fila curta para comandos próximos e antecipação de passe/chute ao receber a bola. Passes têm preparação mais rápida, aceleração/frenagem e rotação foram ajustadas e as poses interpoladas por velocidade, chute, salto, impacto e passada. Validação: teste de dois clientes online local, incluindo um navegador mobile com multitoque e confirmação de comandos.
